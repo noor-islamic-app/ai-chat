@@ -322,6 +322,33 @@ const PROVIDERS = {
       if (!text) throw new Error('رد فاضي من الموديل.');
       return text;
     }
+  },
+
+  /* بدون مفتاح خالص — شغال على طول */
+  pollinations: {
+    label: 'Pollinations',
+    full: 'Pollinations (بدون مفتاح)',
+    color: '#22c55e',
+    needsKey: false,
+    keyHint: 'المزود ده مش محتاج مفتاح — شغال على طول، وممكن يتزحم وقت الذروة (429).',
+    defaults: ['openai-fast'],
+    async list() {
+      const d = await httpJson('https://text.pollinations.ai/models');
+      const arr = Array.isArray(d) ? d : [];
+      const ids = arr.map(m => m.name || m.id || m).filter(Boolean);
+      return ids.length ? ids : ['openai-fast'];
+    },
+    async chat({ model, messages, system }) {
+      const msgs = system ? [{ role: 'system', content: system }].concat(messages) : messages;
+      const d = await httpJson('https://text.pollinations.ai/openai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: model || 'openai-fast', messages: msgs, temperature: 0.7, max_tokens: 2048 })
+      });
+      const text = pickOpenAIText(d);
+      if (!text) throw new Error('رد فاضي من الموديل.');
+      return text;
+    }
   }
 };
 
@@ -434,7 +461,7 @@ function roleOf(key) {
 }
 
 function keyOf(item) { return item.provider + ':' + item.model; }
-function hasKey(p) { return !!(state.keys[p] && String(state.keys[p]).trim()); }
+function hasKey(p) { return PROVIDERS[p].needsKey === false ? true : !!(state.keys[p] && String(state.keys[p]).trim()); }
 function missingProviders() { return Object.keys(PROVIDERS).filter(p => !hasKey(p)); }
 function shortModel(m) { return m.replace(/:free$/, '').replace(/^.*\//, ''); }
 
@@ -738,12 +765,26 @@ function renderSettings() {
     dot.style.cssText = 'width:9px;height:9px;border-radius:50%;display:inline-block;background:' + P.color;
     h.appendChild(dot);
     h.appendChild(el('span', null, P.full));
-    h.appendChild(el('span', 'badge ' + (hasKey(p) ? 'ok' : 'miss'), hasKey(p) ? 'مفتاح محفوظ' : 'ناقص مفتاح'));
+    h.appendChild(el('span', 'badge ' + (P.needsKey === false ? 'ok' : (hasKey(p) ? 'ok' : 'miss')),
+      P.needsKey === false ? 'بدون مفتاح' : (hasKey(p) ? 'مفتاح محفوظ' : 'ناقص مفتاح')));
     card.appendChild(h);
 
     card.appendChild(el('p', 'hint', P.keyHint));
 
     const row = el('div', 'keyrow');
+    if (P.needsKey === false) {
+      const refresh0 = el('button', null, 'تحديث الموديلات');
+      refresh0.onclick = async () => {
+        refresh0.textContent = '…';
+        try {
+          const l0 = await P.list();
+          if (l0 && l0.length) { state.catalogs[p] = l0; save(); toast(l0.length + ' موديل'); }
+        } catch (e) { toast('تعذّر تحديث القائمة'); }
+        renderSettings(); renderModels();
+      };
+      row.appendChild(refresh0);
+      card.appendChild(row);
+    } else {
     const inp = el('input');
     inp.type = 'password';
     inp.autocomplete = 'off';
@@ -782,10 +823,13 @@ function renderSettings() {
     };
     row.appendChild(clr);
     card.appendChild(row);
+    }
 
-    const link = el('button', 'linkbtn', '↗ هات المفتاح من ' + P.keyUrl.replace(/^https?:\/\//, ''));
-    link.onclick = () => window.open(P.keyUrl, '_blank', 'noopener');
-    card.appendChild(link);
+    if (P.keyUrl) {
+      const link = el('button', 'linkbtn', '↗ هات المفتاح من ' + P.keyUrl.replace(/^https?:\/\//, ''));
+      link.onclick = () => window.open(P.keyUrl, '_blank', 'noopener');
+      card.appendChild(link);
+    }
 
     if (hasKey(p)) {
       const list = state.catalogs[p] || [];

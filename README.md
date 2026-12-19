@@ -26,6 +26,7 @@
 | المزود | المفتاح | ملاحظات (اتأكدنا منها 19 ديسمبر 2026) |
 | --- | --- | --- |
 | Google AI Studio (Gemini) | https://aistudio.google.com/apikey | مجاني، وبيشتغل من المتصفح مباشرة (CORS مفتوح) |
+| Pollinations | مفيش مفتاح | شغال على طول من غير تسجيل — أسهل طريقة تبدأ بيها بموديلين |
 | OpenRouter | https://openrouter.ai/keys | الموديلات اللي آخرها `:free` مجانية |
 | Together AI | https://api.together.ai/settings/api-keys | بقى لازم تشتري 5$ كريديت قبل ما تقدر تعمل مفتاح — فمش مجاني دلوقتي |
 
