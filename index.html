@@ -224,8 +224,8 @@ const PROVIDERS = {
     keyPlaceholder: 'AIza…',
     keyUrl: 'https://aistudio.google.com/apikey',
     keyHint: 'من aistudio.google.com/apikey — مجاني والمفتاح بيبدأ بـ AIza',
-    preferred: ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3-flash-preview'],
-    defaults: ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3-flash-preview'],
+    preferred: ['gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'],
+    defaults: ['gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'],
     async list(key) {
       const d = await httpJson('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',
         { headers: { 'x-goog-api-key': key } });
@@ -340,11 +340,19 @@ const PROVIDERS = {
     },
     async chat({ model, messages, system }) {
       const msgs = system ? [{ role: 'system', content: system }].concat(messages) : messages;
-      const d = await httpJson('https://text.pollinations.ai/openai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: model || 'openai-fast', messages: msgs, temperature: 0.7, max_tokens: 2048 })
-      });
+      let d;
+      try {
+        d = await httpJson('https://text.pollinations.ai/openai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: model || 'openai-fast', messages: msgs, temperature: 0.7, max_tokens: 2048 })
+        });
+      } catch (e) {
+        if (e && (e.status === 402 || e.status === 429)) {
+          throw new Error('Pollinations مجاني ومشغول دلوقتي (رد واحد كل ~45 ثانية). استنى شوية واضغط إعادة المحاولة.');
+        }
+        throw e;
+      }
       const text = pickOpenAIText(d);
       if (!text) throw new Error('رد فاضي من الموديل.');
       return text;
@@ -365,13 +373,18 @@ function pickOpenAIText(d) {
 
 async function httpJson(url, opts) {
   let res;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 90000);
   try {
-    res = await fetch(url, opts || {});
+    res = await fetch(url, Object.assign({ signal: ctl.signal }, opts || {}));
   } catch (e) {
+    clearTimeout(timer);
+    if (e && e.name === 'AbortError') throw new Error('الموديل اتأخر أكتر من 90 ثانية — جرّب موديل أسرع أو اضغط إعادة المحاولة.');
     const err = new Error('تعذّر الوصول لخادم المزود من المتصفح (شبكة أو CORS). جرّب مزود تاني.');
     err.network = true;
     throw err;
   }
+  clearTimeout(timer);
   const raw = await res.text();
   let data = null;
   try { data = raw ? JSON.parse(raw) : null; } catch (e) { data = null; }
