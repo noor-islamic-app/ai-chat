@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="description" content="شات واحد: تكتب بريف واحد، وكل موديل يرد بدوره المتخصص في نفس المحادثة. المفاتيح تتخزن على جهازك فقط.">
+<title>شات واحد — كل موديل بدوره</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0b0f14; --bg2:#111823; --card:#151d29; --line:#22303f;
+    --txt:#e8eef6; --dim:#8b9bb0; --accent:#3ba7ff; --accent2:#1f6fd0;
+    --user:#1d4ed8; --ok:#35c58b; --warn:#ffb020; --err:#ff6b6b;
+    --r:16px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Kufi Arabic","Tahoma",sans-serif;
+    font-size:16px; line-height:1.55;
+    display:flex; flex-direction:column;
+    padding-top:env(safe-area-inset-top);
+  }
+  header{
+    display:flex; align-items:center; gap:10px; padding:10px 14px;
+    background:rgba(11,15,20,.92); backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line); position:sticky; top:0; z-index:20;
+  }
+  .brand{font-weight:700; font-size:17px; letter-spacing:.2px}
+  .brand small{display:block; font-weight:400; font-size:11px; color:var(--dim)}
+  .hdr-actions{margin-inline-start:auto; display:flex; gap:6px}
+  button{font-family:inherit; font-size:15px; color:var(--txt); background:var(--card);
+    border:1px solid var(--line); border-radius:12px; padding:8px 12px; cursor:pointer}
+  button:active{transform:scale(.98)}
+  .icon-btn{width:38px; height:38px; padding:0; display:grid; place-items:center; font-size:18px}
+  .primary{background:linear-gradient(180deg,var(--accent),var(--accent2)); border:none; color:#fff; font-weight:600}
+  .primary[disabled]{opacity:.45}
+
+  .models{display:flex; gap:8px; overflow-x:auto; padding:10px 12px; border-bottom:1px solid var(--line);
+    scrollbar-width:none; background:var(--bg)}
+  .models::-webkit-scrollbar{display:none}
+  .chip{white-space:nowrap; border-radius:999px; padding:7px 12px; font-size:13px;
+    background:var(--card); border:1px solid var(--line); color:var(--dim); display:flex; align-items:center; gap:6px}
+  .chip.on{color:#fff; border-color:var(--accent); background:rgba(59,167,255,.16)}
+  .chip .dot{width:8px; height:8px; border-radius:50%; background:var(--dim)}
+  .chip.on .dot{background:var(--accent)}
+  .chip .rl{font-size:11px; color:var(--dim); max-width:110px; overflow:hidden; text-overflow:ellipsis}
+  .chip.on .rl{color:#b9d9f7}
+  .keywarn{padding:8px 14px; font-size:12.5px; color:var(--warn); background:rgba(255,176,32,.08);
+    border-bottom:1px solid var(--line); display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  .keywarn button{padding:4px 10px; font-size:12.5px; border-radius:9px}
+
+  .thread{flex:1; overflow-y:auto; padding:14px 12px 8px; display:flex; flex-direction:column; gap:12px;
+    scroll-behavior:smooth; overscroll-behavior:contain}
+  .empty{margin:auto; text-align:center; color:var(--dim); padding:20px; max-width:340px}
+  .empty h2{font-size:17px; color:var(--txt); margin:0 0 6px}
+  .empty p{margin:6px 0; font-size:14px}
+  .row{display:flex; flex-direction:column; gap:4px; max-width:100%}
+  .row.user{align-items:flex-start}
+  .row.reply{align-items:flex-start}
+  .bubble{border-radius:var(--r); padding:10px 13px; font-size:15px; white-space:pre-wrap; word-wrap:break-word;
+    overflow-wrap:anywhere; max-width:92%}
+  .user .bubble{background:var(--user); color:#fff; border-bottom-right-radius:6px}
+  .reply .bubble{background:var(--card); border:1px solid var(--line); border-bottom-left-radius:6px}
+  .reply .bubble.err{border-color:rgba(255,107,107,.5); background:rgba(255,107,107,.08); color:#ffc9c9; font-size:14px}
+  .meta{font-size:11.5px; color:var(--dim); display:flex; align-items:center; gap:6px; padding:0 4px; flex-wrap:wrap}
+  .meta .pdot{width:7px; height:7px; border-radius:50%}
+  .role{font-size:11px; padding:1px 7px; border-radius:999px; background:rgba(59,167,255,.14); color:#a8d3ff;
+    border:1px solid rgba(59,167,255,.25)}
+  .typing{display:inline-flex; gap:3px; align-items:center}
+  .typing i{width:5px; height:5px; border-radius:50%; background:var(--dim); animation:b 1s infinite}
+  .typing i:nth-child(2){animation-delay:.15s} .typing i:nth-child(3){animation-delay:.3s}
+  @keyframes b{0%,60%,100%{opacity:.25} 30%{opacity:1}}
+  .retry{margin-top:6px; font-size:12.5px; padding:4px 10px; border-radius:9px}
+
+  .composer{padding:8px 10px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--line);
+    background:rgba(11,15,20,.95); display:flex; gap:8px; align-items:flex-end; position:sticky; bottom:0}
+  textarea{flex:1; resize:none; max-height:130px; min-height:44px; border-radius:14px; padding:11px 13px;
+    background:var(--card); border:1px solid var(--line); color:var(--txt); font-family:inherit; font-size:16px; line-height:1.4}
+  textarea:focus{outline:none; border-color:var(--accent)}
+  #btnSend{min-width:74px; height:44px; border-radius:14px}
+
+  .sheet{position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.55); display:flex; align-items:flex-end}
+  .sheet.hidden{display:none}
+  .sheet-body{background:var(--bg2); width:100%; max-height:92vh; overflow-y:auto;
+    border-radius:20px 20px 0 0; padding:16px 14px calc(20px + env(safe-area-inset-bottom));
+    border-top:1px solid var(--line)}
+  .sheet-head{display:flex; align-items:center; gap:10px; margin-bottom:10px}
+  .sheet-head h3{margin:0; font-size:17px}
+  .sheet-head button{margin-inline-start:auto}
+  .pcard{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; margin-bottom:12px}
+  .pcard h4{margin:0 0 2px; font-size:15px; display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+  .badge{font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--dim)}
+  .badge.ok{color:var(--ok); border-color:rgba(53,197,139,.4); background:rgba(53,197,139,.1)}
+  .badge.miss{color:var(--warn); border-color:rgba(255,176,32,.35); background:rgba(255,176,32,.1)}
+  .pcard p.hint{margin:4px 0 8px; font-size:12.5px; color:var(--dim)}
+  .keyrow{display:flex; gap:6px}
+  .keyrow input{flex:1; min-width:0; background:var(--bg); border:1px solid var(--line); color:var(--txt);
+    border-radius:10px; padding:9px 11px; font-size:14px; font-family:ui-monospace,Menlo,monospace; direction:ltr}
+  .keyrow button{font-size:13px; padding:8px 12px}
+  .linkbtn{background:none; border:none; color:var(--accent); font-size:12.5px; padding:4px 0; text-align:start}
+  .mlist{margin-top:8px; max-height:280px; overflow-y:auto; border-top:1px solid var(--line); padding-top:6px}
+  .mrow{display:flex; align-items:center; gap:8px; padding:7px 4px; font-size:13.5px; border-bottom:1px solid rgba(34,48,63,.5)}
+  .mrow:last-child{border-bottom:none}
+  .mrow input[type=checkbox]{width:18px; height:18px; accent-color:var(--accent)}
+  .mrow .mid{font-family:ui-monospace,Menlo,monospace; font-size:12px; color:var(--txt); direction:ltr; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .mrow .pfx{font-size:11px; color:var(--dim); margin-inline-start:auto; white-space:nowrap}
+  .rolecard{border:1px solid var(--line); border-radius:12px; padding:10px; margin-bottom:8px; background:var(--bg)}
+  .rolecard .rh{display:flex; align-items:center; gap:6px; font-size:13px; margin-bottom:6px; flex-wrap:wrap}
+  .rolecard .rh b{font-family:ui-monospace,Menlo,monospace; font-size:12px; direction:ltr}
+  .rolecard select, .rolecard textarea{width:100%; background:var(--card); border:1px solid var(--line); color:var(--txt);
+    border-radius:9px; padding:8px 10px; font-family:inherit; font-size:13.5px}
+  .rolecard textarea{margin-top:6px; min-height:64px; resize:vertical; font-size:13px; line-height:1.5}
+  .rolecard .row2{display:flex; gap:6px; margin-top:6px}
+  .rolecard .row2 button{font-size:12px; padding:5px 9px; border-radius:9px}
+  .tools-row{display:flex; gap:8px; flex-wrap:wrap; margin:4px 0 10px}
+  .note{font-size:12px; color:var(--dim); line-height:1.6}
+  .toast{position:fixed; inset-inline:0; bottom:calc(78px + env(safe-area-inset-bottom)); display:flex; justify-content:center; pointer-events:none; z-index:60}
+  .toast span{background:#1e2937; border:1px solid var(--line); color:var(--txt); font-size:13px;
+    padding:8px 14px; border-radius:999px; opacity:0; transition:opacity .2s}
+  .toast span.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">شات واحد <small>بريف واحد — كل موديل في دوره</small></div>
+  <div class="hdr-actions">
+    <button class="icon-btn" id="btnNew" title="محادثة جديدة" aria-label="محادثة جديدة">✚</button>
+    <button class="icon-btn" id="btnSettings" title="الإعدادات والأدوار" aria-label="الإعدادات">⚙</button>
+  </div>
+</header>
+
+<div class="models" id="modelBar"></div>
+<div class="keywarn" id="keyWarn" style="display:none"></div>
+
+<main class="thread" id="thread"></main>
+
+<div class="toast" id="toast"><span id="toastMsg"></span></div>
+
+<footer class="composer">
+  <textarea id="input" rows="1" placeholder="اكتب البريف مرة واحدة… (Enter للإرسال)" enterkeyhint="send"></textarea>
+  <button class="primary" id="btnSend">إرسال</button>
+</footer>
+
+<div class="sheet hidden" id="sheet">
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   شات واحد — one thread, many models, each in its own role
+   Keys are typed here by the user and kept in this browser's
+   localStorage only. Nothing is stored in the repo or sent
+   anywhere except to the provider the key belongs to.
+   ============================================================ */
+
+const LS = {
+  keys: 'onechat.keys.v2',
+  models: 'onechat.models.v2',
+  thread: 'onechat.thread.v2',
+  sel: 'onechat.sel.v2',
+  roles: 'onechat.roles.v2'
+};
+
+const BASE_SYSTEM =
+  "أنت واحد من عدة موديلات في محادثة واحدة، وكل موديل له دور متخصص مختلف. " +
+  "المستخدم بيكتب بريف واحد، وكل موديل يرد في تخصصه هو بس. " +
+  "ردود الموديلات التانية بتظهر لك في المحادثة؛ تقدر تبني عليها، بس متكررهاش ولا تعلّق على دورك. " +
+  "متكتبش مقدمات ولا اعتذارات — سلّم الشغل نفسه.";
+
+/* الأدوار — جاهزة لشغل كريم */
+const ROLES = {
+  script: {
+    label: 'سيناريو عربي',
+    short: 'سيناريو',
+    text: "دورك: كاتب سيناريو عربي لليوتيوب والريلز. اكتب بالمصري الطبيعي: هوك قوي في أول 3 ثواني، " +
+      "بناء واضح، جمل قصيرة تتقال بصوت عالي، ونهاية فيها دعوة للتفاعل. " +
+      "سلّم سكربت كامل مقسوم مشاهد/أجزاء مع توقيت تقريبي، سطر لكل جملة. اكتب السكربت نفسه بس من غير شرح عنه."
+  },
+  muse: {
+    label: 'برومبتات Muse',
+    short: 'Muse',
+    text: "دورك: كتابة برومبتات فيديو إنجليزي جاهزة للصق في Muse (Meta AI) وأي مولّد فيديو. " +
+      "كل رد: 1 إلى 3 برومبتات إنجليزي مرقّمة، كل واحد في بلوك كود لوحده، وبيوصف المشهد، الكاميرا والحركة، " +
+      "الإضاءة، الستايل، المدة، وأشياء لازم تتجنبها (avoid). بعد كل برومبت سطر عربي قصير بيشرحه. مفيش كلام زيادة."
+  },
+  tech: {
+    label: 'إنجليزي / تقني',
+    short: 'تقني',
+    text: "Your role: the technical lane. Answer in English, precisely and current. " +
+      "Give exact commands, config, code, versions, and name the official doc or source when it matters. " +
+      "No filler, no restating the question, no motivational text. If the answer depends on a version or a vendor's current state, say what you assume."
+  },
+  visual: {
+    label: 'بصريات وبرومبتات صور',
+    short: 'بصريات',
+    text: "دورك: اللغة البصرية. كل رد فيه: (1) الفكرة البصرية في سطرين عربي، (2) shot list مرقّم " +
+      "(اللقطة / الكاميرا / الإضاءة / الحركة)، (3) برومبتات صور إنجليزي جاهزة (Midjourney / Flux / أي مولّد) في بلوك كود. " +
+      "ركّز على إحساس فخم ونضيف، ومن غير حشو."
+  },
+  review: {
+    label: 'مراجع عربي',
+    short: 'مراجع',
+    text: "دورك: المراجع العربي. اقرأ اللي اتقال في المحادثة، خصوصًا ردود الموديلات التانية، وادّي: " +
+      "(1) أقوى نقطة فيهم، (2) الضعف أو الغلط — لغوي، منطقي، أو مش مناسب للجمهور المصري، (3) نسخة محسّنة " +
+      "من أفضل جزء بالعربي. مختصر ومباشر، ومتجاملش."
+  },
+  general: {
+    label: 'مساعد عام',
+    short: 'عام',
+    text: "دورك: مساعد عام. جاوب على آخر رسالة للمستخدم مباشرة وبإيجاز مفيد، وبنفس لغته."
+  }
+};
+const ROLE_ORDER = ['script', 'muse', 'tech', 'visual', 'review'];
+
+const PROVIDERS = {
+  gemini: {
+    label: 'Gemini',
+    full: 'Google AI Studio (Gemini)',
+    color: '#4285f4',
+    keyPlaceholder: 'AIza…',
+    keyUrl: 'https://aistudio.google.com/apikey',
+    keyHint: 'من aistudio.google.com/apikey — مجاني والمفتاح بيبدأ بـ AIza',
+    defaults: ['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'],
+    async list(key) {
+      const d = await httpJson('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',
+        { headers: { 'x-goog-api-key': key } });
+      return (d.models || [])
+        .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map(m => String(m.name || '').replace(/^models\//, ''))
+        .filter(n => n && !/embedding|aqa|imagen|veo|tts|image/i.test(n));
+    },
+    async chat({ key, model, messages, system }) {
+      const contents = [];
+      for (const m of messages) {
+        const role = m.role === 'assistant' ? 'model' : 'user';
+        const last = contents[contents.length - 1];
+        if (last && last.role === role) last.parts[0].text += '\n\n' + m.content;
+        else contents.push({ role, parts: [{ text: m.content }] });
+      }
+      const body = { contents, generationConfig: { temperature: 0.7, maxOutputTokens: 2048 } };
+      if (system) body.systemInstruction = { parts: [{ text: system }] };
+      const d = await httpJson(
+        'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
+        { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
+      const cand = (d.candidates || [])[0];
+      const parts = cand && cand.content && cand.content.parts ? cand.content.parts : [];
+      const text = parts.map(p => p.text || '').join('').trim();
+      if (!text) {
+        const block = d.promptFeedback && d.promptFeedback.blockReason;
+        throw new Error(block ? ('الطلب اترفض: ' + block) : 'رد فاضي من الموديل (جرّب موديل تاني).');
+      }
+      return text;
+    }
+  },
+
+  together: {
+    label: 'Together',
+    full: 'Together AI',
+    color: '#f97316',
+    keyPlaceholder: 'مفتاح Together',
+    keyUrl: 'https://api.together.ai/settings/api-keys',
+    keyHint: 'من api.together.ai/settings/api-keys — موديلات آخرها Free مجانية',
+    defaults: [
+      'meta-llama/Llama-3.3-70B-Instruct-Turbo-Free',
+      'meta-llama/Llama-Vision-Free',
+      'deepseek-ai/DeepSeek-R1-Distill-Llama-70B-free'
+    ],
+    async list(key) {
+      const d = await httpJson('https://api.together.xyz/v1/models',
+        { headers: { 'Authorization': 'Bearer ' + key } });
+      const arr = Array.isArray(d) ? d : (d.data || []);
+      const ids = arr.map(m => m.id || m.name).filter(Boolean);
+      const free = ids.filter(id => /free/i.test(id));
+      return free.length ? free : ids.slice(0, 40);
+    },
+    async chat({ key, model, messages, system }) {
+      const msgs = system ? [{ role: 'system', content: system }].concat(messages) : messages;
+      const d = await httpJson('https://api.together.xyz/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        body: JSON.stringify({ model, messages: msgs, temperature: 0.7, max_tokens: 2048 })
+      });
+      const text = pickOpenAIText(d);
+      if (!text) throw new Error('رد فاضي من الموديل.');
+      return text;
+    }
+  },
+
+  openrouter: {
+    label: 'OpenRouter',
+    full: 'OpenRouter (موديلات مجانية)',
+    color: '#a855f7',
+    keyPlaceholder: 'sk-or-…',
+    keyUrl: 'https://openrouter.ai/keys',
+    keyHint: 'من openrouter.ai/keys — الموديلات اللي آخرها :free مجانية',
+    defaults: ['meta-llama/llama-3.3-70b-instruct:free', 'deepseek/deepseek-chat-v3-0324:free', 'qwen/qwen-2.5-72b-instruct:free'],
+    async list(key) {
+      const d = await httpJson('https://openrouter.ai/api/v1/models');
+      return (d.data || [])
+        .filter(m => m.pricing && Number(m.pricing.prompt) === 0 && Number(m.pricing.completion) === 0)
+        .map(m => m.id)
+        .filter(Boolean);
+    },
+    async chat({ key, model, messages, system }) {
+      const msgs = system ? [{ role: 'system', content: system }].concat(messages) : messages;
+      const d = await httpJson('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + key,
+          'HTTP-Referer': location.origin,
+          'X-Title': 'One Chat'
+        },
+        body: JSON.stringify({ model, messages: msgs, temperature: 0.7, max_tokens: 2048 })
+      });
+      const text = pickOpenAIText(d);
+      if (!text) throw new Error('رد فاضي من الموديل.');
+      return text;
+    }
+  }
+};
+
+/* ---------- helpers ---------- */
+function pickOpenAIText(d) {
+  const c = d && d.choices && d.choices[0];
+  if (!c) return '';
+  const m = c.message || {};
+  if (typeof m.content === 'string') return m.content.trim();
+  if (Array.isArray(m.content)) return m.content.map(p => (typeof p === 'string' ? p : (p && p.text) || '')).join('').trim();
+  if (typeof c.text === 'string') return c.text.trim();
+  return '';
+}
+
+async function httpJson(url, opts) {
+  let res;
+  try {
+    res = await fetch(url, opts || {});
+  } catch (e) {
+    const err = new Error('تعذّر الوصول لخادم المزود من المتصفح (شبكة أو CORS). جرّب مزود تاني.');
+    err.network = true;
+    throw err;
+  }
+  const raw = await res.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch (e) { data = null; }
+  if (!res.ok) {
+    let msg = '';
+    if (data) {
+      if (typeof data.error === 'string') msg = data.error;
+      else if (data.error && data.error.message) msg = data.error.message;
+      else if (data.message) msg = data.message;
+    }
+    if (!msg) msg = raw ? raw.slice(0, 200) : ('HTTP ' + res.status);
+    const err = new Error('خطأ ' + res.status + ': ' + msg);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+const $ = s => document.querySelector(s);
+const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; };
+
+/* ---------- state ---------- */
+const state = {
+  keys: {},        // provider -> key
+  catalogs: {},    // provider -> [model ids]
+  selected: [],    // ['provider:model', ...]
+  roles: {},       // 'provider:model' -> {id, text?}
+  thread: []       // items
+};
+
+function load() {
+  const rd = (k, dflt) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? dflt : v; } catch (e) { return dflt; } };
+  state.keys = rd(LS.keys, {}) || {};
+  state.catalogs = rd(LS.models, {}) || {};
+  state.selected = rd(LS.sel, []) || [];
+  state.roles = rd(LS.roles, {}) || {};
+  state.thread = rd(LS.thread, []) || [];
+  for (const p of Object.keys(PROVIDERS)) {
+    if (!Array.isArray(state.catalogs[p]) || !state.catalogs[p].length) state.catalogs[p] = PROVIDERS[p].defaults.slice();
+  }
+  state.selected = state.selected.filter(k => {
+    const [p, ...rest] = k.split(':');
+    return PROVIDERS[p] && rest.join(':');
+  });
+  if (!state.selected.length) autoSelect();
+  ensureRoles();
+}
+
+function save() {
+  localStorage.setItem(LS.keys, JSON.stringify(state.keys));
+  localStorage.setItem(LS.models, JSON.stringify(state.catalogs));
+  localStorage.setItem(LS.sel, JSON.stringify(state.selected));
+  localStorage.setItem(LS.roles, JSON.stringify(state.roles));
+  localStorage.setItem(LS.thread, JSON.stringify(state.thread));
+}
+
+function autoSelect() {
+  const picks = [];
+  for (const p of Object.keys(PROVIDERS)) {
+    if (!state.keys[p]) continue;
+    const first = (state.catalogs[p] || [])[0];
+    if (first) picks.push(p + ':' + first);
+  }
+  state.selected = picks;
+}
+
+/* كل موديل مختار بياخد دور، وبنوزّع الأدوار بالترتيب على المختارين */
+function ensureRoles() {
+  let i = 0;
+  for (const k of state.selected) {
+    if (!state.roles[k]) state.roles[k] = { id: ROLE_ORDER[i % ROLE_ORDER.length] };
+    i++;
+  }
+}
+
+function roleOf(key) {
+  const r = state.roles[key];
+  if (!r) return { id: 'general', label: ROLES.general.label, short: ROLES.general.short, text: ROLES.general.text };
+  if (r.id === 'custom') {
+    const t = (r.text || '').trim();
+    return { id: 'custom', label: 'مخصص', short: 'مخصص', text: t || ROLES.general.text };
+  }
+  const def = ROLES[r.id] || ROLES.general;
+  return { id: r.id, label: def.label, short: def.short, text: def.text };
+}
+
+function keyOf(item) { return item.provider + ':' + item.model; }
+function hasKey(p) { return !!(state.keys[p] && String(state.keys[p]).trim()); }
+function missingProviders() { return Object.keys(PROVIDERS).filter(p => !hasKey(p)); }
+function shortModel(m) { return m.replace(/:free$/, '').replace(/^.*\//, ''); }
+
+/* ---------- rendering ---------- */
+let stickBottom = true;
+
+function renderModels() {
+  const bar = $('#modelBar');
+  bar.innerHTML = '';
+  const all = [];
+  for (const p of Object.keys(PROVIDERS)) {
+    if (!hasKey(p)) continue;
+    for (const m of (state.catalogs[p] || [])) all.push(p + ':' + m);
+  }
+  if (!all.length) {
+    const b = el('button', 'chip', 'مفيش موديل متاح — ضيف مفتاح');
+    b.onclick = openSettings;
+    bar.appendChild(b);
+    return;
+  }
+  const allOn = all.every(k => state.selected.includes(k));
+  const allBtn = el('button', 'chip' + (allOn ? ' on' : ''), allOn ? 'إلغاء الكل' : 'الكل');
+  allBtn.onclick = () => {
+    state.selected = allOn ? [] : all.slice();
+    ensureRoles(); save(); renderModels(); updateSend();
+  };
+  bar.appendChild(allBtn);
+
+  for (const k of all) {
+    const [p, ...rest] = k.split(':');
+    const model = rest.join(':');
+    const on = state.selected.includes(k);
+    const chip = el('button', 'chip' + (on ? ' on' : ''));
+    const dot = el('span', 'dot'); dot.style.background = on ? PROVIDERS[p].color : '';
+    chip.appendChild(dot);
+    chip.appendChild(el('span', null, shortModel(model)));
+    if (on) chip.appendChild(el('span', 'rl', roleOf(k).short));
+    chip.onclick = () => {
+      if (on) state.selected = state.selected.filter(x => x !== k);
+      else state.selected = state.selected.concat([k]);
+      ensureRoles(); save(); renderModels(); updateSend();
+    };
+    chip.oncontextmenu = e => { e.preventDefault(); setOnly(k); };
+    bar.appendChild(chip);
+  }
+}
+
+function renderKeyWarn() {
+  const w = $('#keyWarn');
+  const miss = missingProviders();
+  if (!miss.length) { w.style.display = 'none'; w.innerHTML = ''; return; }
+  w.style.display = 'flex';
+  w.innerHTML = '';
+  w.appendChild(el('span', null, 'مزودين لسه محتاجين مفتاح: ' + miss.map(p => PROVIDERS[p].label).join('، ')));
+  const b = el('button', null, 'ضيف المفتاح');
+  b.onclick = openSettings;
+  w.appendChild(b);
+}
+
+function fmtTime(ts) {
+  try { return new Date(ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }); }
+  catch (e) { return ''; }
+}
+
+function renderThread() {
+  const t = $('#thread');
+  t.innerHTML = '';
+  if (!state.thread.length) {
+    const e = el('div', 'empty');
+    e.appendChild(el('h2', null, 'ابدأ بالبريف'));
+    e.appendChild(el('p', null, 'اكتب البريف مرة واحدة، وكل موديل هيرد في دوره: سيناريو، برومبتات Muse، تقني، بصريات، مراجعة.'));
+    e.appendChild(el('p', null, 'كل رد مكتوب عليه اسم الموديل ودوره. تقدر تختار موديل واحد بس من الشريط فوق.'));
+    t.appendChild(e);
+  }
+  for (const it of state.thread) {
+    if (it.type === 'user') {
+      const row = el('div', 'row user');
+      row.appendChild(el('div', 'bubble', it.text));
+      const meta = el('div', 'meta');
+      meta.appendChild(el('span', null, 'إنت · ' + fmtTime(it.ts)));
+      row.appendChild(meta);
+      t.appendChild(row);
+    } else {
+      const P = PROVIDERS[it.provider] || { label: it.provider, color: '#888' };
+      const row = el('div', 'row reply');
+      const meta = el('div', 'meta');
+      const dot = el('span', 'pdot'); dot.style.background = P.color;
+      meta.appendChild(dot);
+      meta.appendChild(el('span', null, it.model));
+      if (it.roleLabel) meta.appendChild(el('span', 'role', it.roleLabel));
+      meta.appendChild(el('span', null, P.label + (it.pending ? '' : ' · ' + fmtTime(it.ts))));
+      row.appendChild(meta);
+      if (it.pending) {
+        const b = el('div', 'bubble');
+        const ty = el('span', 'typing');
+        ty.innerHTML = '<i></i><i></i><i></i>';
+        b.appendChild(ty);
+        row.appendChild(b);
+      } else if (it.error) {
+        row.appendChild(el('div', 'bubble err', it.error));
+        const r = el('button', 'retry', 'إعادة المحاولة');
+        r.onclick = () => runOne(it);
+        row.appendChild(r);
+      } else {
+        row.appendChild(el('div', 'bubble', it.text));
+      }
+      t.appendChild(row);
+    }
+  }
+  if (stickBottom) t.scrollTop = t.scrollHeight;
+}
+
+function updateSend() {
+  const has = $('#input').value.trim().length > 0;
+  $('#btnSend').disabled = !has;
+  $('#btnSend').textContent = state.selected.length > 1 ? ('إرسال (' + state.selected.length + ')') : 'إرسال';
+}
+
+function toast(msg) {
+  const box = $('#toastMsg');
+  box.textContent = msg;
+  box.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => box.classList.remove('show'), 2400);
+}
+
+/* ---------- conversation context ---------- */
+function groupTurns() {
+  const turns = [];
+  let cur = null;
+  for (const it of state.thread) {
+    if (it.type === 'user') { cur = { user: it.text, replies: [] }; turns.push(cur); }
+    else if (cur) cur.replies.push(it);
+  }
+  return turns;
+}
+
+function buildMessages(modelKey) {
+  const turns = groupTurns();
+  const out = [];
+  turns.forEach((t, i) => {
+    const others = t.replies.filter(r => !r.pending && !r.error && r.text && keyOf(r) !== modelKey);
+    let userContent = t.user;
+    if (others.length) {
+      userContent += '\n\n--- ردود الموديلات التانية في نفس الجولة ---\n' +
+        others.map(r => '[' + r.model + (r.roleLabel ? ' · ' + r.roleLabel : '') + ']\n' + r.text).join('\n\n');
+    }
+    out.push({ role: 'user', content: userContent });
+    const mine = t.replies.find(r => !r.pending && !r.error && r.text && keyOf(r) === modelKey);
+    if (mine && i < turns.length - 1) out.push({ role: 'assistant', content: mine.text });
+  });
+  return out;
+}
+
+/* ---------- sending ---------- */
+async function runOne(item) {
+  const P = PROVIDERS[item.provider];
+  item.pending = true; item.error = null; item.text = ''; item.ts = Date.now();
+  item.roleLabel = item.roleLabel || roleOf(keyOf(item)).label;
+  renderThread(); save();
+  try {
+    if (!hasKey(item.provider)) throw new Error('مفيش مفتاح لـ ' + P.label + '. اضغط الإعدادات وحط المفتاح.');
+    const role = roleOf(keyOf(item));
+    const messages = buildMessages(keyOf(item));
+    const system = BASE_SYSTEM + '\n\n' + role.text;
+    const text = await P.chat({ key: state.keys[item.provider], model: item.model, messages, system });
+    item.pending = false; item.text = text; item.ts = Date.now();
+  } catch (e) {
+    item.pending = false; item.error = (e && e.message) ? e.message : String(e);
+  }
+  renderThread(); save();
+}
+
+async function send() {
+  const input = $('#input');
+  const text = input.value.trim();
+  if (!text) return;
+  const targets = state.selected.slice();
+  if (!targets.length) { toast('اختار موديل واحد على الأقل'); return; }
+
+  state.thread.push({ type: 'user', text, ts: Date.now() });
+  input.value = '';
+  input.style.height = 'auto';
+  updateSend();
+
+  const items = targets.map(k => {
+    const [p, ...rest] = k.split(':');
+    return { type: 'reply', provider: p, model: rest.join(':'), pending: true, ts: Date.now(), roleLabel: roleOf(k).label };
+  });
+  state.thread.push(...items);
+  stickBottom = true;
+  renderThread(); save();
+
+  await Promise.all(items.map(runOne));
+}
+
+function setOnly(k) {
+  state.selected = [k];
+  ensureRoles(); save(); renderModels(); updateSend();
+  toast('هيرد لوحده: ' + shortModel(k.split(':').slice(1).join(':')));
+}
+
+/* ---------- settings sheet ---------- */
+function openSettings() {
+  $('#sheet').classList.remove('hidden');
+  renderSettings();
+}
+function closeSettings() { $('#sheet').classList.add('hidden'); }
+
+function renderSettings() {
+  const body = $('#sheetBody');
+  body.innerHTML = '';
+
+  const head = el('div', 'sheet-head');
+  head.appendChild(el('h3', null, 'الإعدادات والأدوار'));
+  const x = el('button', 'icon-btn', '✕');
+  x.onclick = closeSettings;
+  head.appendChild(x);
+  body.appendChild(head);
+
+  /* ---- roles section ---- */
+  const roleCard = el('div', 'pcard');
+  roleCard.appendChild(el('h4', null, 'أدوار الموديلات المختارة'));
+  roleCard.appendChild(el('p', 'hint',
+    'كل موديل بياخد دوره. غيّر أي دور في أي وقت — الدور بيتحول لتعليمات نظام الموديل في كل رسالة جاية.'));
+  if (!state.selected.length) roleCard.appendChild(el('p', 'note', 'مفيش موديل مختار. ضيف مفتاح تحت واختار موديلات.'));
+  for (const k of state.selected) {
+    const [p, ...rest] = k.split(':');
+    const model = rest.join(':');
+    const cur = state.roles[k] || { id: 'general' };
+    const box = el('div', 'rolecard');
+
+    const rh = el('div', 'rh');
+    const dot = el('span', 'pdot');
+    dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:' + (PROVIDERS[p] ? PROVIDERS[p].color : '#888');
+    rh.appendChild(dot);
+    rh.appendChild(el('b', null, model));
+    rh.appendChild(el('span', null, PROVIDERS[p] ? PROVIDERS[p].label : p));
+    box.appendChild(rh);
+
+    const sel = el('select');
+    for (const id of Object.keys(ROLES)) {
+      const o = el('option', null, ROLES[id].label);
+      o.value = id;
+      if (cur.id === id) o.selected = true;
+      sel.appendChild(o);
+    }
+    const oc = el('option', null, 'تعليمات مخصصة…');
+    oc.value = 'custom';
+    if (cur.id === 'custom') oc.selected = true;
+    sel.appendChild(oc);
+    let ta = null;
+    const showCustom = (val) => {
+      if (ta) { ta.remove(); ta = null; }
+      if (val === 'custom') {
+        ta = el('textarea');
+        ta.placeholder = 'اكتب دور الموديل هنا…';
+        ta.value = (state.roles[k] && state.roles[k].text) || '';
+        ta.oninput = () => { state.roles[k] = { id: 'custom', text: ta.value }; save(); renderModels(); };
+        box.appendChild(ta);
+      }
+    };
+    sel.onchange = () => {
+      state.roles[k] = { id: sel.value, text: (state.roles[k] && state.roles[k].text) || '' };
+      save(); renderModels(); showCustom(sel.value);
+    };
+    box.appendChild(sel);
+    showCustom(cur.id);
+
+    const row2 = el('div', 'row2');
+    const only = el('button', null, 'خليه يرد لوحده');
+    only.onclick = () => { setOnly(k); renderSettings(); };
+    row2.appendChild(only);
+    const view = el('button', null, 'شوف التعليمات');
+    view.onclick = () => {
+      const r = roleOf(k);
+      toast(r.label + ': ' + r.text.slice(0, 90) + '…');
+    };
+    row2.appendChild(view);
+    box.appendChild(row2);
+
+    roleCard.appendChild(box);
+  }
+  const spread = el('button', null, 'وزّع الأدوار بالترتيب');
+  spread.onclick = () => {
+    state.selected.forEach((k, i) => { state.roles[k] = { id: ROLE_ORDER[i % ROLE_ORDER.length] }; });
+    save(); renderSettings(); renderModels();
+  };
+  roleCard.appendChild(spread);
+  body.appendChild(roleCard);
+
+  /* ---- keys ---- */
+  for (const p of Object.keys(PROVIDERS)) {
+    const P = PROVIDERS[p];
+    const card = el('div', 'pcard');
+
+    const h = el('h4');
+    const dot = el('span', 'pdot');
+    dot.style.cssText = 'width:9px;height:9px;border-radius:50%;display:inline-block;background:' + P.color;
+    h.appendChild(dot);
+    h.appendChild(el('span', null, P.full));
+    h.appendChild(el('span', 'badge ' + (hasKey(p) ? 'ok' : 'miss'), hasKey(p) ? 'مفتاح محفوظ' : 'ناقص مفتاح'));
+    card.appendChild(h);
+
+    card.appendChild(el('p', 'hint', P.keyHint));
+
+    const row = el('div', 'keyrow');
+    const inp = el('input');
+    inp.type = 'password';
+    inp.autocomplete = 'off';
+    inp.spellcheck = false;
+    inp.placeholder = P.keyPlaceholder;
+    inp.value = state.keys[p] || '';
+    row.appendChild(inp);
+
+    const saveBtn = el('button', 'primary', 'حفظ');
+    saveBtn.onclick = async () => {
+      const v = inp.value.trim();
+      if (!v) { toast('اكتب المفتاح الأول'); return; }
+      state.keys[p] = v;
+      save();
+      saveBtn.textContent = '…';
+      try {
+        const list = await P.list(v);
+        if (list && list.length) { state.catalogs[p] = list; toast('اتحفظ — ' + list.length + ' موديل متاح'); }
+        else toast('اتحفظ المفتاح');
+      } catch (e) {
+        toast('اتحفظ المفتاح (قائمة الموديلات مش راضية تحمّل)');
+      }
+      if (!state.selected.some(k => k.startsWith(p + ':'))) {
+        const first = (state.catalogs[p] || [])[0];
+        if (first) state.selected.push(p + ':' + first);
+      }
+      ensureRoles(); save(); renderModels(); renderKeyWarn(); renderSettings(); updateSend();
+    };
+    row.appendChild(saveBtn);
+
+    const clr = el('button', null, 'مسح');
+    clr.onclick = () => {
+      delete state.keys[p];
+      state.selected = state.selected.filter(k => !k.startsWith(p + ':'));
+      save(); renderModels(); renderKeyWarn(); renderSettings(); updateSend();
+    };
+    row.appendChild(clr);
+    card.appendChild(row);
+
+    const link = el('button', 'linkbtn', '↗ هات المفتاح من ' + P.keyUrl.replace(/^https?:\/\//, ''));
+    link.onclick = () => window.open(P.keyUrl, '_blank', 'noopener');
+    card.appendChild(link);
+
+    if (hasKey(p)) {
+      const ml = el('div', 'mlist');
+      const list = state.catalogs[p] || [];
+      if (!list.length) ml.appendChild(el('p', 'note', 'مفيش موديلات معروفة — اضغط حفظ على المفتاح تاني عشان نجيب القائمة.'));
+      list.slice(0, 120).forEach(m => {
+        const k = p + ':' + m;
+        const r = el('label', 'mrow');
+        const cb = el('input');
+        cb.type = 'checkbox';
+        cb.checked = state.selected.includes(k);
+        cb.onchange = () => {
+          if (cb.checked) { if (!state.selected.includes(k)) state.selected.push(k); }
+          else state.selected = state.selected.filter(x => x !== k);
+          ensureRoles(); save(); renderModels(); updateSend();
+        };
+        r.appendChild(cb);
+        r.appendChild(el('span', 'mid', m));
+        r.appendChild(el('span', 'pfx', /free/i.test(m) ? 'مجاني' : ''));
+        ml.appendChild(r);
+      });
+      card.appendChild(ml);
+
+      const tools = el('div', 'tools-row');
+      const refresh = el('button', null, 'تحديث قائمة الموديلات');
+      refresh.onclick = async () => {
+        refresh.textContent = '…';
+        try {
+          const list2 = await P.list(state.keys[p]);
+          if (list2 && list2.length) { state.catalogs[p] = list2; save(); toast(list2.length + ' موديل'); }
+          else toast('القائمة رجعت فاضية');
+        } catch (e) { toast('تعذّر تحديث القائمة'); }
+        renderSettings(); renderModels(); updateSend();
+      };
+      tools.appendChild(refresh);
+      card.appendChild(tools);
+    }
+    body.appendChild(card);
+  }
+
+  const foot = el('div', 'pcard');
+  foot.appendChild(el('h4', null, 'المحادثة'));
+  foot.appendChild(el('p', 'hint', 'المفاتيح بتتخزن في متصفح جهازك بس (localStorage). مش في الكود ولا في المستودع.'));
+  const clear = el('button', null, 'مسح المحادثة الحالية');
+  clear.onclick = () => {
+    if (!confirm('تمسح المحادثة كلها؟')) return;
+    state.thread = []; save(); renderThread(); closeSettings();
+  };
+  foot.appendChild(clear);
+  body.appendChild(foot);
+}
+
+/* ---------- wiring ---------- */
+function autosize() {
+  const t = $('#input');
+  t.style.height = 'auto';
+  t.style.height = Math.min(t.scrollHeight, 130) + 'px';
+}
+
+$('#input').addEventListener('input', () => { autosize(); updateSend(); });
+$('#input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 720) { e.preventDefault(); send(); }
+});
+$('#btnSend').onclick = send;
+$('#btnSettings').onclick = openSettings;
+$('#btnNew').onclick = () => {
+  if (state.thread.length && !confirm('محادثة جديدة؟ الخيط الحالي هيتشال.')) return;
+  state.thread = []; save(); renderThread();
+};
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSettings(); });
+$('#thread').addEventListener('scroll', () => {
+  const t = $('#thread');
+  stickBottom = (t.scrollHeight - t.scrollTop - t.clientHeight) < 120;
+});
+
+/* ---------- boot ---------- */
+load();
+renderModels();
+renderKeyWarn();
+renderThread();
+updateSend();
+autosize();
+if (!Object.keys(state.keys).length) setTimeout(openSettings, 400);
+</script>
+</body>
+</html>
