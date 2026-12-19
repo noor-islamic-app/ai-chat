@@ -224,14 +224,15 @@ const PROVIDERS = {
     keyPlaceholder: 'AIza…',
     keyUrl: 'https://aistudio.google.com/apikey',
     keyHint: 'من aistudio.google.com/apikey — مجاني والمفتاح بيبدأ بـ AIza',
-    defaults: ['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'],
+    preferred: ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3-flash-preview'],
+    defaults: ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3-flash-preview'],
     async list(key) {
       const d = await httpJson('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',
         { headers: { 'x-goog-api-key': key } });
       return (d.models || [])
         .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
         .map(m => String(m.name || '').replace(/^models\//, ''))
-        .filter(n => n && !/embedding|aqa|imagen|veo|tts|image/i.test(n));
+        .filter(n => n && !/embedding|aqa|imagen|veo|tts|image|lyria|transcribe|robotics|computer-use|deep-research|antigravity|nano-banana/i.test(n));
     },
     async chat({ key, model, messages, system }) {
       const contents = [];
@@ -404,7 +405,9 @@ function autoSelect() {
   const picks = [];
   for (const p of Object.keys(PROVIDERS)) {
     if (!state.keys[p]) continue;
-    const first = (state.catalogs[p] || [])[0];
+    const list = state.catalogs[p] || [];
+    const pref = (PROVIDERS[p].preferred || []).find(m => list.includes(m));
+    const first = pref || list[0];
     if (first) picks.push(p + ':' + first);
   }
   state.selected = picks;
@@ -441,37 +444,39 @@ let stickBottom = true;
 function renderModels() {
   const bar = $('#modelBar');
   bar.innerHTML = '';
-  const all = [];
+  const avail = [];
   for (const p of Object.keys(PROVIDERS)) {
     if (!hasKey(p)) continue;
-    for (const m of (state.catalogs[p] || [])) all.push(p + ':' + m);
+    for (const m of (state.catalogs[p] || [])) avail.push(p + ':' + m);
   }
-  if (!all.length) {
+  if (!avail.length) {
     const b = el('button', 'chip', 'مفيش موديل متاح — ضيف مفتاح');
     b.onclick = openSettings;
     bar.appendChild(b);
     return;
   }
-  const allOn = all.every(k => state.selected.includes(k));
-  const allBtn = el('button', 'chip' + (allOn ? ' on' : ''), allOn ? 'إلغاء الكل' : 'الكل');
-  allBtn.onclick = () => {
-    state.selected = allOn ? [] : all.slice();
-    ensureRoles(); save(); renderModels(); updateSend();
-  };
-  bar.appendChild(allBtn);
+  const addBtn = el('button', 'chip', '＋ موديل');
+  addBtn.onclick = openSettings;
+  bar.appendChild(addBtn);
 
-  for (const k of all) {
+  if (!state.selected.length) {
+    const b = el('button', 'chip', 'اختار موديل من ＋');
+    b.onclick = openSettings;
+    bar.appendChild(b);
+  }
+
+  for (const k of state.selected) {
     const [p, ...rest] = k.split(':');
     const model = rest.join(':');
-    const on = state.selected.includes(k);
-    const chip = el('button', 'chip' + (on ? ' on' : ''));
-    const dot = el('span', 'dot'); dot.style.background = on ? PROVIDERS[p].color : '';
+    if (!PROVIDERS[p]) continue;
+    const chip = el('button', 'chip on');
+    const dot = el('span', 'dot'); dot.style.background = PROVIDERS[p].color;
     chip.appendChild(dot);
     chip.appendChild(el('span', null, shortModel(model)));
-    if (on) chip.appendChild(el('span', 'rl', roleOf(k).short));
+    chip.appendChild(el('span', 'rl', roleOf(k).short));
+    chip.title = 'اضغط عشان تشيله — ضغطة طويلة تخليه يرد لوحده';
     chip.onclick = () => {
-      if (on) state.selected = state.selected.filter(x => x !== k);
-      else state.selected = state.selected.concat([k]);
+      state.selected = state.selected.filter(x => x !== k);
       ensureRoles(); save(); renderModels(); updateSend();
     };
     chip.oncontextmenu = e => { e.preventDefault(); setOnly(k); };
@@ -783,25 +788,38 @@ function renderSettings() {
     card.appendChild(link);
 
     if (hasKey(p)) {
-      const ml = el('div', 'mlist');
       const list = state.catalogs[p] || [];
-      if (!list.length) ml.appendChild(el('p', 'note', 'مفيش موديلات معروفة — اضغط حفظ على المفتاح تاني عشان نجيب القائمة.'));
-      list.slice(0, 120).forEach(m => {
-        const k = p + ':' + m;
-        const r = el('label', 'mrow');
-        const cb = el('input');
-        cb.type = 'checkbox';
-        cb.checked = state.selected.includes(k);
-        cb.onchange = () => {
-          if (cb.checked) { if (!state.selected.includes(k)) state.selected.push(k); }
-          else state.selected = state.selected.filter(x => x !== k);
-          ensureRoles(); save(); renderModels(); updateSend();
-        };
-        r.appendChild(cb);
-        r.appendChild(el('span', 'mid', m));
-        r.appendChild(el('span', 'pfx', /free/i.test(m) ? 'مجاني' : ''));
-        ml.appendChild(r);
-      });
+      const ml = el('div', 'mlist');
+      let q = '';
+      const search = el('input');
+      search.type = 'search';
+      search.placeholder = 'دوّر على موديل… (' + list.length + ' متاح)';
+      search.style.cssText = 'width:100%;background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:8px 10px;font-size:13px;margin-bottom:6px';
+      if (list.length > 8) card.appendChild(search);
+      const drawList = () => {
+        ml.innerHTML = '';
+        const shown = list.filter(m => !q || m.toLowerCase().includes(q)).slice(0, 150);
+        if (!list.length) ml.appendChild(el('p', 'note', 'مفيش موديلات معروفة — اضغط حفظ على المفتاح تاني عشان نجيب القائمة.'));
+        if (list.length && !shown.length) ml.appendChild(el('p', 'note', 'مفيش موديل بالاسم ده.'));
+        shown.forEach(m => {
+          const k = p + ':' + m;
+          const r = el('label', 'mrow');
+          const cb = el('input');
+          cb.type = 'checkbox';
+          cb.checked = state.selected.includes(k);
+          cb.onchange = () => {
+            if (cb.checked) { if (!state.selected.includes(k)) state.selected.push(k); }
+            else state.selected = state.selected.filter(x => x !== k);
+            ensureRoles(); save(); renderModels(); updateSend();
+          };
+          r.appendChild(cb);
+          r.appendChild(el('span', 'mid', m));
+          r.appendChild(el('span', 'pfx', /free/i.test(m) ? 'مجاني' : ''));
+          ml.appendChild(r);
+        });
+      };
+      search.oninput = () => { q = search.value.trim().toLowerCase(); drawList(); };
+      drawList();
       card.appendChild(ml);
 
       const tools = el('div', 'tools-row');
